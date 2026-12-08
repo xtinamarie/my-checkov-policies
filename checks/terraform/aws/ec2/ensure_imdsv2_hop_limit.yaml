@@ -1,0 +1,44 @@
+# Intentionally requires metadata_options.http_endpoint = "disabled", OR both
+# metadata_options.http_tokens = "required" and metadata_options.http_put_response_hop_limit = 1.
+# Unlike built-in CKV_AWS_341 (which skips aws_instance and passes omitted blocks on launch templates)
+# and CKV_AWS_79 (which ignores hop limit), this rule protects container hosts and EC2 instances
+# against SSRF and container-bridge credential harvesting from 169.254.169.254.
+#
+# Note on unresolved dynamic variables:
+# In Checkov's directory runner (HCL), if metadata_options fields use var.something without
+# a default value or tfvars supplied, Checkov cannot resolve the expression and silently drops
+# the resource from the scan report rather than flagging it.
+# To ensure enforcement when using dynamic variables, run Checkov against the compiled Terraform
+# execution plan (tfplan.json), where Terraform resolves all variables and provider defaults.
+metadata:
+  name: "Ensure EC2 instances and launch templates enforce IMDSv2 with hop limit 1"
+  id: "CKV_XM_AWS_EC2_6"
+  category: "GENERAL_SECURITY"
+  severity: "HIGH"
+  guideline: "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html"
+scope:
+  provider: terraform
+definition:
+  or:
+    - cond_type: attribute
+      resource_types:
+        - aws_instance
+        - aws_launch_template
+      attribute: metadata_options.http_endpoint
+      operator: equals
+      value: "disabled"
+    - and:
+        - cond_type: attribute
+          resource_types:
+            - aws_instance
+            - aws_launch_template
+          attribute: metadata_options.http_tokens
+          operator: equals
+          value: "required"
+        - cond_type: attribute
+          resource_types:
+            - aws_instance
+            - aws_launch_template
+          attribute: metadata_options.http_put_response_hop_limit
+          operator: equals
+          value: 1

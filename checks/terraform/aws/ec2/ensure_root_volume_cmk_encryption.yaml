@@ -1,0 +1,46 @@
+# Intentionally requires root_block_device.encrypted = true AND root_block_device.kms_key_id
+# configured with a customer managed KMS key ARN (matching ^arn:aws(-[a-z-]+)?:kms: and
+# excluding AWS-managed :alias/aws/ references such as alias/aws/ebs).
+# Matching a KMS ARN regex prevents empty strings and unresolved "var.*" placeholders from
+# silently passing HCL directory scans, while rejecting AWS-managed aws/ebs defaults allowed
+# by built-in CKV_AWS_8 (and missed on inline root_block_device blocks by CKV_AWS_189).
+#
+# Note on unresolved dynamic variables:
+# In Checkov's directory runner (HCL), if root_block_device.kms_key_id = var.something where the
+# variable has no default value or tfvars supplied, Checkov cannot resolve the expression and
+# silently drops the resource from the scan report rather than passing it open.
+# Run Checkov against the compiled Terraform execution plan (tfplan.json) when using dynamic
+# variables so Terraform resolves the real KMS key ARN prior to evaluation.
+metadata:
+  name: "Ensure EC2 instance root volumes are encrypted using a customer managed KMS key"
+  id: "CKV_XM_AWS_EC2_61"
+  category: "ENCRYPTION"
+  severity: "MEDIUM"
+  guideline: "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSEncryption.html"
+scope:
+  provider: terraform
+definition:
+  and:
+    - cond_type: attribute
+      resource_types:
+        - aws_instance
+      attribute: root_block_device.encrypted
+      operator: equals
+      value: true
+    - cond_type: attribute
+      resource_types:
+        - aws_instance
+      attribute: root_block_device.kms_key_id
+      operator: exists
+    - cond_type: attribute
+      resource_types:
+        - aws_instance
+      attribute: root_block_device.kms_key_id
+      operator: regex_match
+      value: "^arn:aws(-[a-z-]+)?:kms:"
+    - cond_type: attribute
+      resource_types:
+        - aws_instance
+      attribute: root_block_device.kms_key_id
+      operator: not_contains
+      value: ":alias/aws/"
