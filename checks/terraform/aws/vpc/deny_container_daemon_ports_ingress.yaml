@@ -1,0 +1,149 @@
+# Intentionally blocks public internet ingress (0.0.0.0/0, ::/0, and /0 through /7 supernets
+# including split-internet halves such as 0.0.0.0/1 + 128.0.0.0/1) on security group rules
+# overlapping sensitive container runtime and Kubernetes control-plane ports or all-protocol (-1/all):
+# - 2375-2376: Docker daemon API
+# - 2379-2380: etcd client/peer API
+# - 6443: Kubernetes API server
+# - 10250: Kubernetes Kubelet API
+# Built-in Checkov SG rules only check 0.0.0.0/0 on ports 22, 3389, 80, and -1.
+# Scope note: scoped to single-rule ingress resources (aws_vpc_security_group_ingress_rule and
+# aws_security_group_rule) to avoid cross-block false positives on multi-rule inline ingress blocks;
+# inline ingress blocks inside aws_security_group and egress rules are outside this rule's scope.
+#
+# Note on unresolved dynamic variables:
+# In Checkov's directory runner (HCL), security_group_id resource references resolve via existence
+# checks, whereas unresolved var.* values on CIDRs (cidr_ipv4/cidr_blocks = var.something) or ports
+# (from_port = var.something) silently drop the resource from the scan report (verified by
+# test_unresolved_variable_drops_from_directory_scan).
+# Run Checkov against tfplan.json when port ranges or CIDR blocks come from dynamic variables.
+metadata:
+  name: "Ensure security group ingress rules do not expose container runtime or control-plane ports to 0.0.0.0/0, ::/0, or /0-/7 supernets"
+  id: "CKV_XM_AWS_VPC_8"
+  category: "NETWORKING"
+  severity: "HIGH"
+  guideline: "https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html"
+scope:
+  provider: terraform
+definition:
+  or:
+    - and:
+        - cond_type: attribute
+          resource_types:
+            - aws_security_group_rule
+          attribute: type
+          operator: not_equals
+          value: "ingress"
+    - and:
+        - cond_type: attribute
+          resource_types:
+            - aws_vpc_security_group_ingress_rule
+          attribute: security_group_id
+          operator: exists
+        - cond_type: attribute
+          resource_types:
+            - aws_vpc_security_group_ingress_rule
+          attribute: cidr_ipv4
+          operator: not_regex_match
+          value: "^.*/[0-7]$"
+        - cond_type: attribute
+          resource_types:
+            - aws_vpc_security_group_ingress_rule
+          attribute: cidr_ipv6
+          operator: not_regex_match
+          value: "^.*/[0-7]$"
+    - and:
+        - cond_type: attribute
+          resource_types:
+            - aws_security_group_rule
+          attribute: type
+          operator: equals
+          value: "ingress"
+        - not:
+            - cond_type: attribute
+              resource_types:
+                - aws_security_group_rule
+              attribute: cidr_blocks.*
+              operator: regex_match
+              value: "^.*/[0-7]$"
+        - not:
+            - cond_type: attribute
+              resource_types:
+                - aws_security_group_rule
+              attribute: ipv6_cidr_blocks.*
+              operator: regex_match
+              value: "^.*/[0-7]$"
+    - and:
+        - cond_type: attribute
+          resource_types:
+            - aws_vpc_security_group_ingress_rule
+            - aws_security_group_rule
+          attribute: ip_protocol
+          operator: not_regex_match
+          value: "^(-1|[aA][lL][lL])$"
+        - cond_type: attribute
+          resource_types:
+            - aws_vpc_security_group_ingress_rule
+            - aws_security_group_rule
+          attribute: protocol
+          operator: not_regex_match
+          value: "^(-1|[aA][lL][lL])$"
+        - or:
+            - cond_type: attribute
+              resource_types:
+                - aws_vpc_security_group_ingress_rule
+                - aws_security_group_rule
+              attribute: from_port
+              operator: greater_than
+              value: 2376
+            - cond_type: attribute
+              resource_types:
+                - aws_vpc_security_group_ingress_rule
+                - aws_security_group_rule
+              attribute: to_port
+              operator: less_than
+              value: 2375
+        - or:
+            - cond_type: attribute
+              resource_types:
+                - aws_vpc_security_group_ingress_rule
+                - aws_security_group_rule
+              attribute: from_port
+              operator: greater_than
+              value: 2380
+            - cond_type: attribute
+              resource_types:
+                - aws_vpc_security_group_ingress_rule
+                - aws_security_group_rule
+              attribute: to_port
+              operator: less_than
+              value: 2379
+        - or:
+            - cond_type: attribute
+              resource_types:
+                - aws_vpc_security_group_ingress_rule
+                - aws_security_group_rule
+              attribute: from_port
+              operator: greater_than
+              value: 6443
+            - cond_type: attribute
+              resource_types:
+                - aws_vpc_security_group_ingress_rule
+                - aws_security_group_rule
+              attribute: to_port
+              operator: less_than
+              value: 6443
+        - or:
+            - cond_type: attribute
+              resource_types:
+                - aws_vpc_security_group_ingress_rule
+                - aws_security_group_rule
+              attribute: from_port
+              operator: greater_than
+              value: 10250
+            - cond_type: attribute
+              resource_types:
+                - aws_vpc_security_group_ingress_rule
+                - aws_security_group_rule
+              attribute: to_port
+              operator: less_than
+              value: 10250

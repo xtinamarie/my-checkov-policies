@@ -1,0 +1,34 @@
+# Intentionally blocks both privileged = true containers in container_definitions and
+# network_mode = "host" on aws_ecs_task_definition.
+# Built-in Checkov CKV_AWS_334 checks container.get("privilege") instead of "privileged", causing
+# privileged = true ECS containers to silently pass, while host network mode is uncovered.
+#
+# Note on unresolved variables and resource references:
+# In Checkov's directory runner (HCL), unresolved var.* values on network_mode or inside
+# container_definitions (such as privileged = var.is_privileged), as well as resource attribute
+# references inside container_definitions, cannot be evaluated statically and silently drop the
+# resource from the scan report rather than flagging it.
+# Run Checkov against the compiled Terraform execution plan (tfplan.json) when using variables.
+metadata:
+  name: "Ensure ECS task definitions do not run privileged containers or use host network mode"
+  id: "CKV_XM_AWS_ECS_71"
+  category: "GENERAL_SECURITY"
+  severity: "HIGH"
+  guideline: "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html"
+scope:
+  provider: terraform
+definition:
+  and:
+    - cond_type: attribute
+      resource_types:
+        - aws_ecs_task_definition
+      attribute: network_mode
+      operator: not_equals
+      value: "host"
+    - not:
+        - cond_type: attribute
+          resource_types:
+            - aws_ecs_task_definition
+          attribute: container_definitions.*.privileged
+          operator: equals
+          value: true
